@@ -3,13 +3,14 @@ import {
   LayoutDashboard, Map as MapIcon, Car, AlertTriangle, Settings,
   Search, Bell, User, MapPin, Clock, ArrowUpRight, ArrowDownRight,
   Activity, Zap, ShieldAlert, Cpu,
-  Ticket, CheckCircle2, XCircle, Plus, Key, Calendar
+  Ticket, CheckCircle2, XCircle, Plus, Key, Calendar, BadgeDollarSign
 } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { cn } from './lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import L from 'leaflet';
 import mockMap from './assets/mock-map.svg';
+import AdminPanel from './admin/AdminPanel';
 
 // --- Mock Data ---
 const DEFAULT_OCCUPANCY_DATA = [
@@ -53,6 +54,44 @@ const DEFAULT_MARKERS = [
   { id: 'M-3', lat: 37.7739, lng: -122.4312, status: 'good' },
   { id: 'M-4', lat: 37.7949, lng: -122.3994, status: 'good' },
   { id: 'M-5', lat: 37.7549, lng: -122.4094, status: 'critical' },
+];
+
+const VIOLATION_RULES = [
+  {
+    id: 'R-01',
+    title: 'Overstay Limit',
+    description: 'Vehicles must vacate within 15 minutes of session expiry.',
+    penalty: 'Auto ticket + tow warning',
+    severity: 'High',
+  },
+  {
+    id: 'R-02',
+    title: 'Reserved Zone Misuse',
+    description: 'Only registered passes may occupy reserved zones.',
+    penalty: 'Immediate fine',
+    severity: 'Critical',
+  },
+  {
+    id: 'R-03',
+    title: 'Unauthorized Entry',
+    description: 'Entry without a valid token is prohibited.',
+    penalty: 'Access blocked + fine',
+    severity: 'High',
+  },
+  {
+    id: 'R-04',
+    title: 'Sensor Tampering',
+    description: 'Any disruption to sensors triggers escalation.',
+    penalty: 'Incident report + suspension',
+    severity: 'Critical',
+  },
+  {
+    id: 'R-05',
+    title: 'Idle Beyond Grace',
+    description: 'Idling longer than 5 minutes outside a spot.',
+    penalty: 'Warning notice',
+    severity: 'Medium',
+  },
 ];
 
 type Zone = typeof DEFAULT_ZONES[number];
@@ -171,6 +210,12 @@ export default function App() {
                 zones={zones}
               />
             </div>
+          ) : activeTab === 'Violations' ? (
+            <div className="flex-1 w-full h-full bg-slate-50 flex flex-col p-6 min-h-0">
+              <ViolationsPanel activity={activity} />
+            </div>
+          ) : activeTab === 'Admin' ? (
+            <AdminPanel />
           ) : (
             <div className="flex-1 flex items-center justify-center">
               <p className="text-slate-400">View not implemented</p>
@@ -189,6 +234,7 @@ function Sidebar({ active, setActive }: { active: string, setActive: (t: string)
     { name: 'Vehicles', icon: Car },
     { name: 'Violations', icon: AlertTriangle },
     { name: 'Settings', icon: Settings },
+    { name: 'Admin', icon: ShieldAlert },
   ];
 
   return (
@@ -548,6 +594,82 @@ function SystemStatus() {
   );
 }
 
+function ViolationsPanel({ activity }: { activity: ActivityItem[] }) {
+  const violations = activity.filter((item) => item.type === 'violation');
+
+  const findRule = (message: string) => {
+    const lower = message.toLowerCase();
+    if (lower.includes('overstay')) return VIOLATION_RULES[0];
+    if (lower.includes('reserved')) return VIOLATION_RULES[1];
+    if (lower.includes('unauthorized') || lower.includes('entry')) return VIOLATION_RULES[2];
+    if (lower.includes('sensor')) return VIOLATION_RULES[3];
+    return VIOLATION_RULES[4];
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-white rounded-lg border border-slate-200 shadow-sm overflow-hidden">
+      <div className="p-6 border-b border-slate-200">
+        <h2 className="text-xl font-bold text-slate-800">Violation Control</h2>
+        <p className="text-xs text-slate-500 mt-1 uppercase tracking-wider font-medium">Rules & enforcement actions</p>
+      </div>
+
+      <div className="flex-1 grid grid-cols-1 xl:grid-cols-12 gap-0 min-h-0">
+        <div className="xl:col-span-5 border-r border-slate-200 p-6 bg-slate-50/50 overflow-y-auto">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Regulation Rules</h3>
+          </div>
+          <div className="space-y-3">
+            {VIOLATION_RULES.map((rule) => (
+              <div key={rule.id} className="p-4 rounded-lg border border-slate-200 bg-white shadow-sm">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="text-sm font-bold text-slate-800">{rule.title}</div>
+                  <span className={cn(
+                    "px-2 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider",
+                    rule.severity === 'Critical' ? 'bg-rose-600 text-white' :
+                    rule.severity === 'High' ? 'bg-amber-500 text-white' :
+                    'bg-slate-200 text-slate-600'
+                  )}>
+                    {rule.severity}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mb-2">{rule.description}</p>
+                <div className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Penalty: {rule.penalty}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="xl:col-span-7 p-6 overflow-y-auto">
+          <div className="flex items-center justify-between mb-4">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest">Active Violations</h3>
+            <span className="text-[10px] font-bold uppercase tracking-wider text-rose-600">{violations.length} open</span>
+          </div>
+          <div className="space-y-3">
+            {violations.map((item) => {
+              const rule = findRule(item.msg);
+              return (
+                <div key={item.id} className="p-4 rounded-lg border border-rose-200 bg-rose-50 shadow-sm">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs font-bold text-rose-700 uppercase tracking-wider">{item.time}</div>
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-slate-600">Rule {rule.id}</div>
+                  </div>
+                  <div className="text-sm font-semibold text-slate-800 mt-2">{item.msg}</div>
+                  <div className="text-xs text-slate-600 mt-2">{rule.title} • {rule.penalty}</div>
+                </div>
+              );
+            })}
+            {violations.length === 0 && (
+              <div className="text-center text-slate-400 py-12">
+                <p>No violations detected.</p>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function MapPanel({
   markers,
   zones,
@@ -819,6 +941,29 @@ function VehiclesPanel({
   const [verifyResult, setVerifyResult] = useState<{success: boolean, msg: string} | null>(null);
 
   const [selectedVehicle, setSelectedVehicle] = useState<any>(null);
+  const [showMoney, setShowMoney] = useState(false);
+
+  const hourlyRate = 20;
+  const overtimeRate = 35;
+
+  const bookingMoneyRows = vehicles.map((vehicle, index) => {
+    const bookedHours = 1 + (index % 3);
+    const actualHours = bookedHours + (index % 2);
+    const overtimeHours = Math.max(0, actualHours - bookedHours);
+    const cost = bookedHours * hourlyRate + overtimeHours * overtimeRate;
+
+    return {
+      ...vehicle,
+      bookedHours,
+      actualHours,
+      overtimeHours,
+      cost,
+    };
+  });
+
+  const totalBookedHours = bookingMoneyRows.reduce((sum, row) => sum + row.bookedHours, 0);
+  const totalOvertimeHours = bookingMoneyRows.reduce((sum, row) => sum + row.overtimeHours, 0);
+  const totalRevenue = bookingMoneyRows.reduce((sum, row) => sum + row.cost, 0);
 
   const filteredVehicles = vehicles.filter(v => 
     v.plate.toLowerCase().includes(search.toLowerCase()) || 
@@ -918,6 +1063,16 @@ function VehiclesPanel({
             <span className="hidden sm:inline">Verify Entry</span>
           </button>
           <button 
+            onClick={() => setShowMoney((prev) => !prev)}
+            className={cn(
+              "flex items-center gap-2 px-4 py-2 rounded-md text-xs font-bold uppercase tracking-wider transition-colors shadow-sm",
+              showMoney ? "bg-emerald-600 text-white hover:bg-emerald-700" : "bg-white text-slate-700 border border-slate-200 hover:bg-slate-50"
+            )}
+          >
+            <BadgeDollarSign className="w-4 h-4" />
+            <span className="hidden sm:inline">Booking Money</span>
+          </button>
+          <button 
             onClick={() => setShowBookModal(true)}
             className="flex items-center gap-2 px-4 py-2 bg-indigo-600 text-white rounded-md text-xs font-bold uppercase tracking-wider hover:bg-indigo-700 transition-colors shadow-sm"
           >
@@ -926,6 +1081,58 @@ function VehiclesPanel({
           </button>
         </div>
       </div>
+
+      {showMoney && (
+        <div className="border-b border-slate-200 bg-slate-50/70 px-6 py-5">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Total Booked Hours</p>
+              <p className="text-2xl font-bold text-slate-800 mt-2">{totalBookedHours} hrs</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Overtime Hours</p>
+              <p className="text-2xl font-bold text-amber-600 mt-2">{totalOvertimeHours} hrs</p>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-lg p-4">
+              <p className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Estimated Revenue</p>
+              <p className="text-2xl font-bold text-emerald-600 mt-2">${totalRevenue.toFixed(2)}</p>
+            </div>
+          </div>
+
+          <div className="mt-4 bg-white border border-slate-200 rounded-lg overflow-hidden">
+            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-slate-500">Booking Money Detail</h3>
+              <div className="text-[10px] uppercase text-slate-400 font-bold">Rate ${hourlyRate}/hr • Overtime ${overtimeRate}/hr</div>
+            </div>
+            <div className="overflow-auto">
+              <table className="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[10px] uppercase font-bold text-slate-500 tracking-wider">
+                    <th className="py-3 px-4 font-semibold">Vehicle</th>
+                    <th className="py-3 px-4 font-semibold">Zone</th>
+                    <th className="py-3 px-4 font-semibold">Booked</th>
+                    <th className="py-3 px-4 font-semibold">Actual</th>
+                    <th className="py-3 px-4 font-semibold">Overtime</th>
+                    <th className="py-3 px-4 font-semibold text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="text-sm divide-y divide-slate-100">
+                  {bookingMoneyRows.map((row) => (
+                    <tr key={row.id} className="hover:bg-slate-50/60">
+                      <td className="py-3 px-4 font-semibold text-slate-800">{row.plate}</td>
+                      <td className="py-3 px-4 text-slate-600">{row.zone}</td>
+                      <td className="py-3 px-4 text-slate-600">{row.bookedHours}h</td>
+                      <td className="py-3 px-4 text-slate-600">{row.actualHours}h</td>
+                      <td className="py-3 px-4 text-amber-600 font-semibold">{row.overtimeHours}h</td>
+                      <td className="py-3 px-4 text-right font-semibold text-emerald-600">${row.cost.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="flex-1 overflow-auto">
